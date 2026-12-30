@@ -2,7 +2,9 @@
 
 Write your goals for the year on a bingo card, tick them off, and see the card on your iPhone lock screen.
 
-It needs no account. You open your card with a private link and a PIN of 4 to 6 digits. The site is not online yet, but you can [run it on your own computer](#run-it).
+Open it at **[year-in-a-box.helix-code-labs.com](https://year-in-a-box.helix-code-labs.com)**.
+
+It needs no account. You open your card with a private link and a PIN of 4 to 6 digits.
 
 <p align="center">
   <img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme.">
@@ -34,17 +36,16 @@ The update of the Lock Screen works on my iPhone 14 Pro. **I have not tried the 
 ## Who can see my goals?
 
 - The server keeps your goals as normal text, so the person who runs the server can read them.
-- To open a card on a new device, a person needs its link and its PIN. After five wrong tries, nobody can use the PIN for 15 minutes.
+- To open a card on a new device, a person needs its link and its PIN. After five wrong tries, nobody can use the PIN for 15 minutes. One address can enter a PIN 60 times in one hour.
 - The shortcut uses a second link that shows only the picture. Anyone with that link can see the picture without the PIN.
 - "Delete card" removes the goals and the pictures from the server.
-- The page loads its fonts from Google Fonts, so Google sees your IP address.
+- Backups keep a deleted card for about 7 months. The [privacy page](https://year-in-a-box.helix-code-labs.com/privacy) says what the site keeps and where.
 
 ## Known problems
 
 - If you lose the link of your card, you cannot find the card again. Keep the link.
 - The shortcut keeps one link. With two cards on one iPhone, it shows the last card that you updated.
 - The page cannot know your exact iPhone model. It picks one with the same screen size, and you can change it.
-- **Do not put this server on the open internet yet.** It does not limit new cards, and its cookies are not marked `Secure`.
 
 ## Run it
 
@@ -64,15 +65,28 @@ Then open http://127.0.0.1:4327. Your cards are in `data/`.
 | `PORT` | The default is `4327`. |
 | `DATA_DIR` | The folder for the cards. The default is `data/`. |
 
-"Get the shortcut" works after you make and sign the shortcut. This needs a Mac:
+### Put it on the internet
+
+The [image](https://github.com/pasaweez/year-in-a-box/pkgs/container/year-in-a-box) listens on port 8080 and keeps the cards in `/data`. Put it behind a proxy that speaks https and sets `X-Forwarded-Proto`. The server then marks its cookies `Secure`, and sends http to https.
+
+| Setting | What it does |
+|---|---|
+| `IP_HEADER` | The header where your proxy puts the address of the visitor, such as `cf-connecting-ip` for Cloudflare. Without it, all visitors behind the proxy share one limit. Name only a header that your proxy always sets. |
+| `NEW_CARDS_PER_HOUR` | New cards for each address in one hour. The default is `20`. |
+| `MAX_GB` | The size of the database where the server takes no more pictures. New cards stop at half of it. The default is `20`. |
+
+`node scripts/backup.mjs <file>` copies the cards to one file while the server runs.
+
+### Change the shortcut
+
+`web/year-in-a-box.shortcut` is a signed file, so you cannot edit it. Change `scripts/make_shortcut.py`, then make and sign it again on a Mac:
 
 ```sh
-mkdir -p data
 python3 scripts/make_shortcut.py /tmp/year-in-a-box.shortcut
-shortcuts sign --mode anyone -i /tmp/year-in-a-box.shortcut -o data/year-in-a-box.shortcut
+shortcuts sign --mode anyone -i /tmp/year-in-a-box.shortcut -o web/year-in-a-box.shortcut
 ```
 
-`npm test` checks the PIN, the lock after wrong tries, two devices on one card, the picture links, and delete.
+`npm test` checks the PIN, the lock after wrong tries, two devices on one card, the picture links, delete, the limit on new cards, and the backup.
 
 ## Files
 
@@ -80,10 +94,10 @@ shortcuts sign --mode anyone -i /tmp/year-in-a-box.shortcut -o data/year-in-a-bo
 |---|---|
 | `web/` | The page. `draw.js` draws the picture, and `app.js` has the tools and saves the card. |
 | `server.mjs` | The server. It uses only Node.js and its SQLite. |
-| `scripts/` | Make the shortcut and the icon file. |
+| `scripts/` | Make the shortcut and the icon file, and copy the database. |
 | `docs/concept.md` | The problem, the parts, and why it works this way. |
 | `docs/showcase/record.mjs` | Makes the picture and the clip on this page. |
 
 ## License
 
-[MIT](LICENSE). The icons are from [Lucide](https://lucide.dev/license) (ISC). The fonts come from [Google Fonts](https://fonts.google.com) and are not in this repo. The iPhone screen sizes come from [ios-resolution.com](https://www.ios-resolution.com/).
+[MIT](LICENSE). The icons are from [Lucide](https://lucide.dev/license) (ISC). The fonts come from [Google Fonts](https://fonts.google.com) ([OFL](web/fonts/OFL.txt)). The iPhone screen sizes come from [ios-resolution.com](https://www.ios-resolution.com/).

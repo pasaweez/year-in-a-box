@@ -1,6 +1,6 @@
 """Writes the unsigned shortcut. The page sends the image link and the shortcut saves it in a file.
 With no input, such as a tap on the shortcut or an automation, it uses the saved link. Then it sets the card on the Lock Screen, and a soft picture in the same colors on the Home Screen.
-Run: python3 scripts/make_shortcut.py out.shortcut, then: shortcuts sign --mode anyone -i out.shortcut -o data/year-in-a-box.shortcut"""
+Run: python3 scripts/make_shortcut.py out.shortcut, then: shortcuts sign --mode anyone -i out.shortcut -o web/year-in-a-box.shortcut"""
 import plistlib, sys, uuid
 IF, LINK, TEXT, IMAGE, SOFT = (str(uuid.uuid4()).upper() for _ in range(5))
 FILE = "year-in-a-box-link.txt"  # in the Shortcuts folder of iCloud Drive. One phone, one card: the last card wins.
