@@ -4,7 +4,9 @@ Write your goals for the year on a bingo card, tick them off, and see the card o
 
 It needs no account. You open your card with a private link and a PIN of 4 to 6 digits. The site is not online yet, but you can [run it on your own computer](#run-it).
 
-<img src="docs/showcase/card.png" alt="A blue card with 25 goals on an iPhone lock screen, under the clock. Eight goals have a red circle. On the right are color themes, four custom colors, and a slider for round corners.">
+<p align="center">
+  <img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme.">
+</p>
 
 ## Make your card
 
@@ -14,9 +16,9 @@ It needs no account. You open your card with a private link and a PIN of 4 to 6 
 - **Check the lock screen.** The preview has 35 iPhone screens, from iPhone 11 to iPhone 18 Pro Max, with the clock and the buttons.
 - **Save the picture.** Share it to Photos, or download it for an iPhone, an iPad, an Android phone, or a computer.
 
-<p align="center">
-  <img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme.">
-</p>
+This is the preview of the lock screen, on a computer.
+
+<img src="docs/showcase/card.png" alt="A blue card with 25 goals on an iPhone lock screen, under the clock. Eight goals have a red circle. On the right are color themes, four custom colors, and a slider for round corners.">
 
 ## Update your lock screen
 
