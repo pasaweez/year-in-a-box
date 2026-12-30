@@ -52,7 +52,7 @@ let bodies = 0;
 async function body(req, max) {
   const parts = []; let n = 0;
   try {
-    for await (const c of req) {
+    for await (const c of req.iterator({ destroyOnReturn: false })) { // the answer must still go out
       n += c.length; bodies += c.length;
       if (n > max) fail(413, "too_big");
       if (bodies > MAX_BODIES) fail(503, "busy");
@@ -173,6 +173,8 @@ async function handle(req, res) {
 
 const answer = (req, res) => handle(req, res).catch((e) => {
   if (!e.status) console.error(e);
+  // The rest of a refused body is still on its way, so the proxy must not use this connection again.
+  if (!req.complete) res.setHeader("connection", "close");
   send(res, e.status ?? 500, { error: e.status ? e.message : "server_error" });
 });
 for (const host of (process.env.HOST ?? "127.0.0.1").split(",")) createServer({ requestTimeout: 60_000 }, answer).listen(Number(process.env.PORT ?? 4327), host, function () { console.log("listening", this.address()); });
