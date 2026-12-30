@@ -1,0 +1,128 @@
+// Year in a Box: one file server, no dependencies. Run: node server.mjs
+import { createServer } from "node:http";
+import { DatabaseSync } from "node:sqlite";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { mkdirSync, readFileSync, existsSync } from "node:fs";
+
+const here = import.meta.dirname;
+const dataDir = process.env.DATA_DIR ?? `${here}/data`;
+mkdirSync(dataDir, { recursive: true });
+const db = new DatabaseSync(`${dataDir}/cards.db`);
+db.exec("PRAGMA secure_delete = ON"); // a deleted card is also gone from the file
+db.exec(`CREATE TABLE IF NOT EXISTS card (id TEXT PRIMARY KEY, pin BLOB, salt BLOB, image_key TEXT UNIQUE,
+  data TEXT, version INTEGER DEFAULT 1, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0, image BLOB);
+  CREATE TABLE IF NOT EXISTS session (hash TEXT PRIMARY KEY, card TEXT);`);
+if (!db.prepare("SELECT 1 FROM pragma_table_info('card') WHERE name = 'home'").get()) db.exec("ALTER TABLE card ADD COLUMN home BLOB"); // the soft picture for the Home Screen
+
+const MAX_FAILS = 5, LOCK_MS = 15 * 60_000;
+const token = () => randomBytes(16).toString("base64url");
+const sha = (s) => createHash("sha256").update(s).digest("hex");
+const hashPin = (pin, salt) => scryptSync(pin, salt, 32);
+const fail = (status, error) => { throw Object.assign(new Error(error), { status }); };
+
+async function body(req, limit) {
+  const parts = []; let n = 0;
+  for await (const c of req) { if ((n += c.length) > limit) fail(413, "too_big"); parts.push(c); }
+  return Buffer.concat(parts);
+}
+async function json(req) {
+  try { return JSON.parse(await body(req, 4_000_000)) ?? {}; } catch (e) { if (e.status) throw e; fail(400, "bad_json"); }
+}
+function checkPin(pin) { if (typeof pin !== "string" || !/^[0-9]{4,6}$/.test(pin)) fail(400, "bad_pin"); return pin; }
+function checkData(d) {
+  const ok = d && typeof d === "object" && typeof d.quote === "string" && d.quote.length <= 80 && Array.isArray(d.cells)
+    && (d.px === undefined || (Array.isArray(d.px) && d.px.length === 2 && d.px.every((n) => Number.isInteger(n) && n >= 300 && n <= 4000)))
+    && (d.grid === undefined || [3, 4, 5].includes(d.grid)) // a small grid shows the first squares and keeps the others
+    && d.cells.length === 25 && d.cells.every((c) => typeof c?.text === "string" && c.text.length <= 60 && typeof c.done === "boolean"
+      && (c.icon === undefined || /^[a-z-]{1,30}$/.test(c.icon)) && (c.mark === undefined || /^[a-z]{1,12}$/.test(c.mark)) && (c.star === undefined || typeof c.star === "boolean")
+      && (c.photo === undefined || (typeof c.photo === "string" && c.photo.length < 150_000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(c.photo))));
+  if (!ok) fail(400, "bad_card");
+  return JSON.stringify(d);
+}
+function usePin(id, pin) { // the same five tries for each place that asks for the PIN
+  const c = db.prepare("SELECT pin, salt, fails, locked_until FROM card WHERE id = ?").get(id) ?? fail(404, "not_found");
+  if (c.locked_until > Date.now()) fail(429, "locked");
+  // No await from here to the update, so two requests cannot share one try.
+  if (!timingSafeEqual(hashPin(pin, c.salt), c.pin)) {
+    const n = c.fails + 1, lock = n >= MAX_FAILS;
+    db.prepare("UPDATE card SET fails = ?, locked_until = ? WHERE id = ?").run(lock ? 0 : n, lock ? Date.now() + LOCK_MS : 0, id);
+    fail(lock ? 429 : 403, lock ? "locked" : "wrong_pin");
+  }
+  db.prepare("UPDATE card SET fails = 0 WHERE id = ?").run(id);
+}
+function login(res, card) {
+  const t = token();
+  db.prepare("INSERT INTO session VALUES (?, ?)").run(sha(t), card);
+  // No Secure flag: the server speaks http. Add it before the site goes on the internet with https.
+  res.setHeader("set-cookie", `s_${card}=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`);
+}
+function auth(req, id) {
+  const t = (req.headers.cookie ?? "").split("; ").find((c) => c.startsWith(`s_${id}=`))?.slice(id.length + 3);
+  if (!t || !db.prepare("SELECT 1 FROM session WHERE hash = ? AND card = ?").get(sha(t), id)) fail(401, "pin_needed");
+}
+const send = (res, status, value, type = "application/json") => {
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
+  res.end(type === "application/json" ? JSON.stringify(value) : value);
+};
+
+async function handle(req, res) {
+  const { pathname: path, searchParams } = new URL(req.url, "http://x"), m = req.method;
+  let r;
+  if (m === "GET" && (path === "/" || /^\/c\/[\w-]{22}$/.test(path))) return send(res, 200, readFileSync(`${here}/web/index.html`), "text/html; charset=utf-8");
+  if (m === "GET" && ["/icons.js", "/draw.js", "/app.js"].includes(path)) return send(res, 200, readFileSync(`${here}/web${path}`), "text/javascript; charset=utf-8");
+  if (m === "GET" && path === "/year-in-a-box.shortcut" && existsSync(`${dataDir}/year-in-a-box.shortcut`))
+    return send(res, 200, readFileSync(`${dataDir}/year-in-a-box.shortcut`), "application/octet-stream");
+  if (m === "GET" && (r = path.match(/^\/i\/([\w-]{22})\.png$/))) {
+    const row = db.prepare(`SELECT ${searchParams.has("home") ? "coalesce(home, image)" : "image"} AS image FROM card WHERE image_key = ?`).get(r[1]);
+    return row?.image ? send(res, 200, Buffer.from(row.image), "image/png") : fail(404, "not_found");
+  }
+  if (m === "POST" && path === "/api/cards") {
+    const b = await json(req), pin = checkPin(b.pin), data = checkData(b.data), id = token(), salt = randomBytes(16);
+    db.prepare("INSERT INTO card (id, pin, salt, image_key, data) VALUES (?, ?, ?, ?, ?)").run(id, hashPin(pin, salt), salt, token(), data);
+    login(res, id);
+    return send(res, 201, { id });
+  }
+  if ((r = path.match(/^\/api\/cards\/([\w-]{22})(\/open|\/image|\/pin)?$/))) {
+    const [, id, sub] = r;
+    if (m === "POST" && sub === "/open") {
+      usePin(id, checkPin((await json(req)).pin));
+      login(res, id);
+      return send(res, 200, { id });
+    }
+    auth(req, id);
+    if (m === "POST" && sub === "/pin") { // other devices must use the new PIN
+      const b = await json(req), next = checkPin(b.next), salt = randomBytes(16); usePin(id, checkPin(b.pin));
+      db.prepare("UPDATE card SET pin = ?, salt = ? WHERE id = ?").run(hashPin(next, salt), salt, id);
+      db.prepare("DELETE FROM session WHERE card = ?").run(id); login(res, id);
+      return send(res, 200, {});
+    }
+    if (m === "DELETE" && !sub) { // the goals, the picture, and the sign-ins. The image link stops too
+      usePin(id, checkPin((await json(req)).pin));
+      db.prepare("DELETE FROM session WHERE card = ?").run(id); db.prepare("DELETE FROM card WHERE id = ?").run(id);
+      return send(res, 200, {});
+    }
+    if (m === "GET" && !sub) {
+      const c = db.prepare("SELECT data, version, image_key FROM card WHERE id = ?").get(id);
+      return send(res, 200, { data: JSON.parse(c.data), version: c.version, imageKey: c.image_key });
+    }
+    if (m === "PUT" && !sub) {
+      const b = await json(req);
+      const done = db.prepare("UPDATE card SET data = ?, version = version + 1 WHERE id = ? AND version = ?").run(checkData(b.data), id, Number(b.version) || 0);
+      return done.changes ? send(res, 200, { version: Number(b.version) + 1 }) : fail(409, "newer_version");
+    }
+    if (m === "PUT" && sub === "/image") {
+      const b = await body(req, 15_000_000);
+      if (b.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail(400, "not_png");
+      // A slow upload from one device must not replace the picture of a newer version.
+      const done = db.prepare(`UPDATE card SET ${searchParams.has("home") ? "home" : "image"} = ? WHERE id = ? AND version = ?`).run(b, id, Number(searchParams.get("v")) || 0);
+      return done.changes ? send(res, 200, {}) : fail(409, "newer_version");
+    }
+  }
+  fail(404, "not_found");
+}
+
+const answer = (req, res) => handle(req, res).catch((e) => {
+  if (!e.status) console.error(e);
+  send(res, e.status ?? 500, { error: e.status ? e.message : "server_error" });
+});
+for (const host of (process.env.HOST ?? "127.0.0.1").split(",")) createServer(answer).listen(Number(process.env.PORT ?? 4327), host, function () { console.log("listening", this.address()); });
