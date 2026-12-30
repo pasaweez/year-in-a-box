@@ -6,6 +6,9 @@ It needs no account. You open your card with a private link and a PIN of 4 to 6 
 
 **[Open Year in a Box](https://year-in-a-box.helix-code-labs.com)**
 
+> [!NOTE]
+> **Beta.** The site works, but its design is not final and can still change a lot.
+
 <p align="center">
   <a href="https://year-in-a-box.helix-code-labs.com"><img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme."></a>
 </p>
