@@ -220,7 +220,7 @@ async function push() { // each device draws at the size of the last iPhone that
   } catch (e) { if (e.status === 409) return; throw e; }
   if (dirty) return;
   if (!isPhone) return say("Saved. Tap the shortcut on your iPhone to update.");
-  $("go").href = $("first").href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(`${location.origin}/i/${imageKey}.png?v=${version}`)}`;
+  $("go").href = $("first").href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(`${location.origin}/i/${imageKey}.png/?v=${version}`)}`;
   ready(true); say("Ready");
 }
 async function load() { ({ data: card, version, imageKey, runs } = await api("GET", "/" + id)); card.quoteFont ??= card.font; if (!isPhone && card.px) px = card.px; if (model === undefined) pickModel(); fill(); await paint(); }
