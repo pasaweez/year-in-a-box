@@ -40,6 +40,9 @@ The card link and the picture link have different keys. A person with the pictur
 - **One more tap after a tick.** The picture must be on the server before the shortcut can get it, so the "Update" button comes after the save.
 - **The page finds out that the shortcut is missing after the tap, not before.** Safari has no way to ask. Apple [does not say](https://support.apple.com/guide/shortcuts/use-x-callback-url-apdcd7f20a6f/ios) what `x-error` does when the shortcut does not exist. Only the shortcut asks for the Home Screen picture, so the server counts that. The page waits up to 7 seconds for the count to go up.
 
+- **The limit on new cards is for each address, in memory.** The site keeps no list of IP addresses on disk. A restart sets the count to zero, and the limit on the size of the database still holds.
+- **The site loads nothing from other companies.** The fonts are in the repo, so opening a card tells no font server about it.
+
 ## Left out
 
 Login, friends, goals written by AI, payment, photo filters, and auto update on Android and desktop.

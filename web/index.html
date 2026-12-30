@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer"><meta name="theme-color" content="#dce3ee"><title>Year in a Box</title>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;700&family=Instrument+Serif&family=Kanit:wght@400;700&family=Noto+Serif+Thai:wght@400;700&family=Schibsted+Grotesk:wght@400;800&family=Tinos:wght@400;700&family=Trirong:wght@400;700&display=swap">
+<meta name="description" content="Write your goals for the year on a bingo card, tick them off, and see the card on your iPhone lock screen.">
+<link rel="stylesheet" href="/fonts/fonts.css">
 <style>
 /* The interface takes its colors from the card: --bg and --mark are set by app.js. */
 :root{--bg:#5478ab;--mark:#c44841;--onmark:#fff;--stage:color-mix(in oklab,var(--bg) 20%,#fff);--ink:color-mix(in oklab,var(--bg) 22%,#10131a);--soft:color-mix(in oklab,var(--ink) 66%,#fff);--fill:color-mix(in oklab,var(--ink) 8%,#fff);--ring:color-mix(in oklab,var(--bg) 40%,#10131a);--ease:cubic-bezier(.2,.9,.25,1);--spring:linear(0,.13 5%,.35 10%,.55 15%,.71 20%,.82 25%,.89 30%,.94 35%,.965 40%,.99 50%,.998 65%,1)}
@@ -39,7 +39,7 @@ canvas{display:block;width:100%}#cv{border-radius:inherit}
 #bar{display:flex;align-items:center;gap:4px;min-height:44px;margin-bottom:10px}#bar .seg{flex:1}.round{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%}#close{background:var(--fill);margin-left:6px}
 #dock #done{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:22px;font-weight:700;box-shadow:inset 0 0 0 2px var(--mark)}#done[aria-pressed=true]{background:var(--mark);color:var(--onmark)}
 #sheet section{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
-h2{font-size:15px;font-weight:600;margin:0 0 8px}.hint{font-size:14px;color:var(--soft);margin:0;font-weight:400}
+h2{font-size:15px;font-weight:600;margin:0 0 8px}.hint{font-size:14px;color:var(--soft);margin:0;font-weight:400}.hint a{color:inherit}
 .field{width:100%;background:var(--fill);border-radius:16px;padding:11px 14px;min-height:48px;line-height:1.4;resize:none;field-sizing:content;max-height:114px;display:block}
 .strip{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:4px 16px;scrollbar-width:none}.strip::-webkit-scrollbar{display:none}.strip>*{flex:none}
 .tile{display:grid;gap:6px;justify-items:center;font-size:13px;color:var(--soft);padding:0;border-radius:16px}.tile canvas,.tile>span{width:72px;height:76px;border-radius:16px}.tile[aria-pressed=true]{color:var(--ink);font-weight:600}.tile[aria-pressed=true] canvas,.tile[aria-pressed=true]>span{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--ink)}
@@ -74,6 +74,7 @@ ol{margin:0;padding-left:20px;font-weight:400;font-size:15px}li+li{margin-top:4p
   <form id="gateForm"><p id="gateText"></p>
     <label><span class="vh">PIN, 4 to 6 digits</span><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required autocomplete="off" placeholder="PIN, 4 to 6 digits"></label>
     <button class="go" id="gateGo"></button><p id="gateErr" role="alert"></p></form>
+  <p class="hint"><a href="/privacy">Privacy</a></p>
 </main>
 <main id="edit" hidden>
   <div id="stage"><div id="phone" class="device"><canvas id="cv"></canvas><div id="ui" aria-hidden="true"></div><div id="hit"></div></div>
@@ -108,6 +109,7 @@ ol{margin:0;padding-left:20px;font-weight:400;font-size:15px}li+li{margin-top:4p
       <div class="fold"><h2><button aria-expanded="false" aria-controls="fold2">Open on another device</button></h2><div class="body" id="fold2"><div><div><p class="hint">Open this link and enter your PIN. Keep the link, because you cannot open the card with only the PIN.</p><input class="field" type="text" id="link" readonly aria-label="Card link"></div></div></div></div>
       <div class="fold"><h2><button aria-expanded="false" aria-controls="fold3">Change PIN</button></h2><div class="body" id="fold3"><div><form id="pinForm"><p class="hint">Your other devices will ask for the new PIN.</p><input class="field" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="off" aria-label="PIN now" placeholder="PIN now"><input class="field" name="next" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="off" aria-label="New PIN, 4 to 6 digits" placeholder="New PIN, 4 to 6 digits"><button class="btn">Change PIN</button><p role="alert"></p></form></div></div></div>
       <div class="fold"><h2><button aria-expanded="false" aria-controls="fold4">Delete card</button></h2><div class="body" id="fold4"><div><form id="delForm"><p class="hint">This deletes your goals and the picture on all devices. You cannot get them back. The wallpaper on your iPhone stays.</p><input class="field" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="off" aria-label="PIN" placeholder="PIN"><button class="btn danger">Delete card</button><p role="alert"></p></form></div></div></div>
+      <p class="hint" style="padding-top:12px"><a href="/privacy">Privacy</a></p>
     </section>
     </div>
   </div>

@@ -1,14 +1,16 @@
 // Run: node test.mjs. Starts the server with an empty data folder and checks the parts that can lose or leak a card.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 const DATA_DIR = mkdtempSync(tmpdir() + "/bingo-"), base = "http://127.0.0.1:4399";
-const p = spawn(process.execPath, [import.meta.dirname + "/server.mjs"], { env: { ...process.env, DATA_DIR, PORT: "4399", HOST: "127.0.0.1" } });
+const p = spawn(process.execPath, [import.meta.dirname + "/server.mjs"], { env: { ...process.env, DATA_DIR, PORT: "4399", HOST: "127.0.0.1", IP_HEADER: "x-ip", NEW_CARDS_PER_HOUR: "3" } });
 await new Promise((r) => p.stdout.once("data", r));
-const call = async (method, path, body, cookie = "") => {
-  const r = await fetch(base + path, { method, headers: { cookie }, body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body) });
-  return { status: r.status, cookie: r.headers.get("set-cookie")?.split(";")[0], body: r.headers.get("content-type").includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) };
+let ip = 0; // each call has its own address, so only the check of the limit meets it
+const call = async (method, path, body, cookie = "", more = {}) => {
+  const r = await fetch(base + path, { method, redirect: "manual", headers: { cookie, "x-ip": String(ip++), ...more }, body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body) });
+  return { status: r.status, cookie: r.headers.get("set-cookie")?.split(";")[0], headers: r.headers, body: r.headers.get("content-type").includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) };
 };
 try {
   const data = { quote: "q", cells: Array.from({ length: 25 }, () => ({ text: "ก", done: false })) };
@@ -68,5 +70,25 @@ try {
   assert.equal((await call("GET", `/i/${key}.png`)).status, 404);
   assert.equal((await call("POST", cu + "/open", { pin: "9999" })).status, 404);
   assert.equal((await call("GET", url, undefined, a.cookie)).status, 200);
+  // Three new cards for each address. One IPv6 home is one address.
+  const from = async (ip) => (await call("POST", "/api/cards", { pin: "4821", data }, "", { "x-ip": ip })).status;
+  for (const ips of [["203.0.113.9", "203.0.113.9"], ["2001:db8::1", "2001:db8:0:0:ffff::2"]]) assert.deepEqual([await from(ips[0]), await from(ips[1]), await from(ips[0]), await from(ips[1])], [201, 201, 201, 429]);
+  assert.equal(await from("203.0.113.10"), 201);
+  assert.equal(await from("2001:db8:0:1::1"), 201);
+  // Behind https the cookie is Secure, and http goes to https.
+  const https = await call("GET", "/", undefined, "", { "x-forwarded-proto": "http" });
+  assert.equal(https.status, 301);
+  assert.match(https.headers.get("location"), /^https:/);
+  assert.match((await call("POST", "/api/cards", { pin: "4821", data }, "", { "x-forwarded-proto": "https" })).headers.get("set-cookie"), /; Secure$/);
+  assert.doesNotMatch((await call("POST", "/api/cards", { pin: "4821", data })).headers.get("set-cookie"), /Secure/);
+  // Every file the page needs comes from this server, and nothing outside web/ does.
+  for (const f of ["/", "/privacy", "/app.js", "/fonts/fonts.css", "/fonts/anuphan-400-thai.woff2", "/year-in-a-box.shortcut", "/health"]) assert.equal((await call("GET", f)).status, 200, f);
+  for (const f of ["/fonts/..%2f..%2fserver.mjs", "/server.mjs", "/constructor"]) assert.equal((await call("GET", f)).status, 404, f);
+  assert.doesNotMatch(readFileSync(import.meta.dirname + "/web/index.html", "utf8"), /googleapis|gstatic/);
+  // The backup is a whole database while the server runs.
+  execFileSync(process.execPath, [import.meta.dirname + "/scripts/backup.mjs", DATA_DIR + "/copy.db"], { env: { ...process.env, DATA_DIR } });
+  const copy = new DatabaseSync(DATA_DIR + "/copy.db", { readOnly: true });
+  assert.deepEqual(JSON.parse(copy.prepare("SELECT data FROM card WHERE id = ?").get(a.body.id).data), ticked);
+  assert.equal(copy.prepare("SELECT 1 FROM card WHERE id = ?").get(c.body.id), undefined); copy.close();
   console.log("ok");
 } finally { p.kill(); rmSync(DATA_DIR, { recursive: true }); }

@@ -2,12 +2,13 @@
 import { createServer } from "node:http";
 import { DatabaseSync } from "node:sqlite";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { mkdirSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync } from "node:fs";
 
 const here = import.meta.dirname;
 const dataDir = process.env.DATA_DIR ?? `${here}/data`;
 mkdirSync(dataDir, { recursive: true });
-const db = new DatabaseSync(`${dataDir}/cards.db`);
+const db = new DatabaseSync(`${dataDir}/cards.db`, { timeout: 5000 });
+db.exec("PRAGMA journal_mode = WAL"); // the backup can read while a card is saved
 db.exec("PRAGMA secure_delete = ON"); // a deleted card is also gone from the file
 db.exec(`CREATE TABLE IF NOT EXISTS card (id TEXT PRIMARY KEY, pin BLOB, salt BLOB, image_key TEXT UNIQUE,
   data TEXT, version INTEGER DEFAULT 1, fails INTEGER DEFAULT 0, locked_until INTEGER DEFAULT 0, image BLOB);
@@ -17,6 +18,24 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('card') WHERE name = 'home'").g
 if (!db.prepare("SELECT 1 FROM pragma_table_info('card') WHERE name = 'runs'").get()) db.exec("ALTER TABLE card ADD COLUMN runs INTEGER DEFAULT 0"); // how many times a shortcut got the pictures
 
 const MAX_FAILS = 5, LOCK_MS = 15 * 60_000;
+// Limits for a public site. New cards stop first, so people who have a card can still save it.
+const NEW_CARDS = Number(process.env.NEW_CARDS_PER_HOUR ?? 20), MAX_BYTES = Number(process.env.MAX_GB ?? 20) * 1e9;
+const used = () => db.prepare("SELECT (page_count - freelist_count) * page_size AS n FROM pragma_page_count, pragma_freelist_count, pragma_page_size").get().n;
+const needRoom = (share) => { if (used() >= MAX_BYTES * share) fail(507, "full"); };
+let made = new Map(), hour = 0; // new cards for each address in this hour. Only in memory, never on disk
+function countNewCard(req) {
+  // Only a proxy that always sets this header may be named here, or anyone can write a false address.
+  const ip = (process.env.IP_HEADER && req.headers[process.env.IP_HEADER]) || req.socket.remoteAddress;
+  const key = ip.includes(":") && !ip.includes(".") ? network(ip) : ip, now = Math.floor(Date.now() / 3_600_000);
+  if (now !== hour) { made = new Map(); hour = now; }
+  const n = (made.get(key) ?? 0) + 1;
+  if (n > NEW_CARDS) fail(429, "too_many_cards");
+  made.set(key, n);
+}
+function network(ip) { // one home gets a whole /64 of IPv6, so count that as one address
+  const [a, b = ""] = ip.split("::"), left = a ? a.split(":") : [], right = b ? b.split(":") : [];
+  return [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill("0"), ...right].slice(0, 4).map((x) => parseInt(x, 16)).join(":");
+}
 const token = () => randomBytes(16).toString("base64url");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
 const hashPin = (pin, salt) => scryptSync(pin, salt, 32);
@@ -52,28 +71,34 @@ function usePin(id, pin) { // the same five tries for each place that asks for t
   }
   db.prepare("UPDATE card SET fails = 0 WHERE id = ?").run(id);
 }
-function login(res, card) {
+function login(req, res, card) {
   const t = token();
   db.prepare("INSERT INTO session VALUES (?, ?)").run(sha(t), card);
-  // No Secure flag: the server speaks http. Add it before the site goes on the internet with https.
-  res.setHeader("set-cookie", `s_${card}=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000`);
+  res.setHeader("set-cookie", `s_${card}=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${isHttps(req) ? "; Secure" : ""}`);
 }
+const isHttps = (req) => req.headers["x-forwarded-proto"] === "https"; // the proxy in front speaks https
 function auth(req, id) {
   const t = (req.headers.cookie ?? "").split("; ").find((c) => c.startsWith(`s_${id}=`))?.slice(id.length + 3);
   if (!t || !db.prepare("SELECT 1 FROM session WHERE hash = ? AND card = ?").get(sha(t), id)) fail(401, "pin_needed");
 }
-const send = (res, status, value, type = "application/json") => {
-  res.writeHead(status, { "content-type": type, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer" });
+const CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+const send = (res, status, value, type = "application/json", more) => {
+  // no-transform: Cloudflare must not add its script to the page
+  res.writeHead(status, { "content-type": type, "cache-control": "no-store, no-transform", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "content-security-policy": CSP, ...more });
   res.end(type === "application/json" ? JSON.stringify(value) : value);
 };
+const HTML = "text/html; charset=utf-8", JS = "text/javascript; charset=utf-8";
+const FILES = { "/": ["index.html", HTML], "/privacy": ["privacy.html", HTML], "/icons.js": ["icons.js", JS], "/draw.js": ["draw.js", JS], "/app.js": ["app.js", JS],
+  "/fonts/fonts.css": ["fonts/fonts.css", "text/css; charset=utf-8"], "/year-in-a-box.shortcut": ["year-in-a-box.shortcut", "application/octet-stream"] };
+for (const f of readdirSync(`${here}/web/fonts`)) if (f.endsWith(".woff2")) FILES[`/fonts/${f}`] = [`fonts/${f}`, "font/woff2", { "cache-control": "public, max-age=31536000, immutable" }];
 
 async function handle(req, res) {
   const { pathname: path, searchParams } = new URL(req.url, "http://x"), m = req.method;
   let r;
-  if (m === "GET" && (path === "/" || /^\/c\/[\w-]{22}$/.test(path))) return send(res, 200, readFileSync(`${here}/web/index.html`), "text/html; charset=utf-8");
-  if (m === "GET" && ["/icons.js", "/draw.js", "/app.js"].includes(path)) return send(res, 200, readFileSync(`${here}/web${path}`), "text/javascript; charset=utf-8");
-  if (m === "GET" && path === "/year-in-a-box.shortcut" && existsSync(`${dataDir}/year-in-a-box.shortcut`))
-    return send(res, 200, readFileSync(`${dataDir}/year-in-a-box.shortcut`), "application/octet-stream");
+  if (m === "GET" && path === "/health") { db.prepare("SELECT 1 FROM card LIMIT 1").get(); return send(res, 200, { ok: true }); }
+  if (req.headers["x-forwarded-proto"] === "http") return send(res, 301, {}, "application/json", { location: `https://${req.headers.host}${req.url}` });
+  const card = /^\/c\/[\w-]{22}$/.test(path), file = Object.hasOwn(FILES, card ? "/" : path) && FILES[card ? "/" : path];
+  if (m === "GET" && file) return send(res, 200, readFileSync(`${here}/web/${file[0]}`), file[1], { ...file[2], ...(card && { "x-robots-tag": "noindex" }) });
   if (m === "GET" && (r = path.match(/^\/i\/([\w-]{22})\.png$/))) {
     const row = db.prepare(`SELECT ${searchParams.has("home") ? "coalesce(home, image)" : "image"} AS image FROM card WHERE image_key = ?`).get(r[1]);
     // Only the shortcut asks for the Home Screen picture, so this tells the page that the shortcut works.
@@ -82,27 +107,29 @@ async function handle(req, res) {
   }
   if (m === "POST" && path === "/api/cards") {
     const b = await json(req), pin = checkPin(b.pin), data = checkData(b.data), id = token(), salt = randomBytes(16);
+    needRoom(0.5); countNewCard(req);
     db.prepare("INSERT INTO card (id, pin, salt, image_key, data) VALUES (?, ?, ?, ?, ?)").run(id, hashPin(pin, salt), salt, token(), data);
-    login(res, id);
+    login(req, res, id);
     return send(res, 201, { id });
   }
   if ((r = path.match(/^\/api\/cards\/([\w-]{22})(\/open|\/image|\/pin)?$/))) {
     const [, id, sub] = r;
     if (m === "POST" && sub === "/open") {
       usePin(id, checkPin((await json(req)).pin));
-      login(res, id);
+      login(req, res, id);
       return send(res, 200, { id });
     }
     auth(req, id);
     if (m === "POST" && sub === "/pin") { // other devices must use the new PIN
       const b = await json(req), next = checkPin(b.next), salt = randomBytes(16); usePin(id, checkPin(b.pin));
       db.prepare("UPDATE card SET pin = ?, salt = ? WHERE id = ?").run(hashPin(next, salt), salt, id);
-      db.prepare("DELETE FROM session WHERE card = ?").run(id); login(res, id);
+      db.prepare("DELETE FROM session WHERE card = ?").run(id); login(req, res, id);
       return send(res, 200, {});
     }
     if (m === "DELETE" && !sub) { // the goals, the picture, and the sign-ins. The image link stops too
       usePin(id, checkPin((await json(req)).pin));
       db.prepare("DELETE FROM session WHERE card = ?").run(id); db.prepare("DELETE FROM card WHERE id = ?").run(id);
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); // out of the log file too
       return send(res, 200, {});
     }
     if (m === "GET" && !sub) {
@@ -115,7 +142,7 @@ async function handle(req, res) {
       return done.changes ? send(res, 200, { version: Number(b.version) + 1 }) : fail(409, "newer_version");
     }
     if (m === "PUT" && sub === "/image") {
-      const b = await body(req, 15_000_000);
+      const b = await body(req, 6_000_000); needRoom(1);
       if (b.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") fail(400, "not_png");
       // A slow upload from one device must not replace the picture of a newer version.
       const done = db.prepare(`UPDATE card SET ${searchParams.has("home") ? "home" : "image"} = ? WHERE id = ? AND version = ?`).run(b, id, Number(searchParams.get("v")) || 0);
