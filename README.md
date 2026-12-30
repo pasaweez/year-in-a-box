@@ -10,8 +10,10 @@ It needs no account. You open your card with a private link and a PIN of 4 to 6 
 > **Beta.** The site works, but its design is not final and can still change a lot.
 
 <p align="center">
-  <a href="https://year-in-a-box.helix-code-labs.com"><img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme."></a>
+  <a href="https://year-in-a-box.helix-code-labs.com"><img src="docs/showcase/phone.gif" width="300" alt="On an iPhone: goals for the year are on the lock screen on 1 January. On 10 January the user opens the app, ticks Cook a new dish, and taps Update. The lock screen now has a red circle on that goal. The dates run through the year and more goals get a circle, until 22 of 25 are done on 31 December."></a>
 </p>
+
+The goals and dates are samples. The clip leaves out the shortcut, which runs after you tap "Update". You add it to your iPhone once.
 
 ## Make your card
 
