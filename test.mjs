@@ -1,0 +1,70 @@
+// Run: node test.mjs. Starts the server with an empty data folder and checks the parts that can lose or leak a card.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+const DATA_DIR = mkdtempSync(tmpdir() + "/bingo-"), base = "http://127.0.0.1:4399";
+const p = spawn(process.execPath, [import.meta.dirname + "/server.mjs"], { env: { ...process.env, DATA_DIR, PORT: "4399", HOST: "127.0.0.1" } });
+await new Promise((r) => p.stdout.once("data", r));
+const call = async (method, path, body, cookie = "") => {
+  const r = await fetch(base + path, { method, headers: { cookie }, body: Buffer.isBuffer(body) ? body : body && JSON.stringify(body) });
+  return { status: r.status, cookie: r.headers.get("set-cookie")?.split(";")[0], body: r.headers.get("content-type").includes("json") ? await r.json() : Buffer.from(await r.arrayBuffer()) };
+};
+try {
+  const data = { quote: "q", cells: Array.from({ length: 25 }, () => ({ text: "ก", done: false })) };
+  for (const pin of ["123", "1234567", "12a4", 1234]) assert.equal((await call("POST", "/api/cards", { pin, data })).status, 400);
+  for (const bad of [{ icon: "../x" }, { photo: "https://example.com/a.jpg" }, { photo: "data:image/svg+xml;base64,AAAA" }, { star: 1 }])
+    assert.equal((await call("POST", "/api/cards", { pin: "4821", data: { ...data, cells: data.cells.map((c) => ({ ...c, ...bad })) } })).status, 400);
+  const a = await call("POST", "/api/cards", { pin: "4821", data }), url = "/api/cards/" + a.body.id;
+  const b = await call("POST", "/api/cards", { pin: "4821", data });
+  assert.equal((await call("GET", url)).status, 401);
+  assert.equal((await call("GET", url, undefined, b.cookie)).status, 401);
+  const got = await call("GET", url, undefined, a.cookie);
+  assert.equal(got.body.version, 1);
+  // Two devices: the second save with the old version must not win.
+  const phone = await call("POST", url + "/open", { pin: "4821" });
+  const ticked = structuredClone(data); ticked.cells[0].done = true;
+  assert.equal((await call("PUT", url, { data: ticked, version: 1 }, phone.cookie)).status, 200);
+  assert.equal((await call("PUT", url, { data, version: 1 }, a.cookie)).status, 409);
+  assert.equal((await call("GET", url, undefined, a.cookie)).body.data.cells[0].done, true);
+  // The image link works with no PIN, but gives only the image.
+  const png = Buffer.from("89504e470d0a1a0a00", "hex"), img = `/i/${got.body.imageKey}.png`;
+  assert.equal((await call("GET", img)).status, 404);
+  assert.equal((await call("PUT", url + "/image?v=2", png)).status, 401);
+  assert.equal((await call("PUT", url + "/image?v=2", Buffer.from("<svg>"), a.cookie)).status, 400);
+  assert.equal((await call("PUT", url + "/image?v=1", png, a.cookie)).status, 409);
+  assert.equal((await call("PUT", url + "/image?v=2", png, a.cookie)).status, 200);
+  assert.deepEqual((await call("GET", img)).body, png);
+  // The Home Screen picture has its own place, and the card picture stands in until it is there.
+  const soft = Buffer.from("89504e470d0a1a0a01", "hex");
+  assert.deepEqual((await call("GET", img + "?v=2&home=1")).body, png);
+  assert.equal((await call("PUT", url + "/image?v=1&home=1", soft, a.cookie)).status, 409);
+  assert.equal((await call("PUT", url + "/image?v=2&home=1", soft, a.cookie)).status, 200);
+  assert.deepEqual((await call("GET", img + "?v=2&home=1")).body, soft);
+  assert.deepEqual((await call("GET", img + "?v=2")).body, png);
+  // Five wrong tries at the same time lock the card, also for the right PIN.
+  const tries = await Promise.all(["0001", "0002", "0003", "0004", "0005"].map((pin) => call("POST", url + "/open", { pin })));
+  assert.deepEqual(tries.map((t) => t.status).sort(), [403, 403, 403, 403, 429]);
+  assert.equal((await call("POST", url + "/open", { pin: "4821" })).status, 429);
+  assert.equal((await call("GET", url, undefined, a.cookie)).status, 200);
+  // Change the PIN: it needs the old one, and signs out the other devices.
+  const c = await call("POST", "/api/cards", { pin: "4821", data: { ...data, grid: 3 } }), cu = "/api/cards/" + c.body.id, other = await call("POST", cu + "/open", { pin: "4821" });
+  assert.equal((await call("POST", "/api/cards", { pin: "4821", data: { ...data, grid: 7 } })).status, 400);
+  assert.equal((await call("POST", cu + "/pin", { pin: "4821", next: "9999" })).status, 401);
+  assert.equal((await call("POST", cu + "/pin", { pin: "0000", next: "9999" }, c.cookie)).status, 403);
+  const fresh = await call("POST", cu + "/pin", { pin: "4821", next: "9999" }, c.cookie);
+  assert.equal(fresh.status, 200);
+  assert.equal((await call("GET", cu, undefined, other.cookie)).status, 401);
+  assert.equal((await call("POST", cu + "/open", { pin: "4821" })).status, 403);
+  // Delete: only this card, with the PIN, and its picture goes too.
+  const key = (await call("GET", cu, undefined, fresh.cookie)).body.imageKey;
+  assert.equal((await call("PUT", cu + "/image?v=1", png, fresh.cookie)).status, 200);
+  assert.equal((await call("DELETE", cu, { pin: "9999" }, a.cookie)).status, 401);
+  assert.equal((await call("DELETE", cu, { pin: "1111" }, fresh.cookie)).status, 403);
+  assert.equal((await call("GET", `/i/${key}.png`)).status, 200);
+  assert.equal((await call("DELETE", cu, { pin: "9999" }, fresh.cookie)).status, 200);
+  assert.equal((await call("GET", `/i/${key}.png`)).status, 404);
+  assert.equal((await call("POST", cu + "/open", { pin: "9999" })).status, 404);
+  assert.equal((await call("GET", url, undefined, a.cookie)).status, 200);
+  console.log("ok");
+} finally { p.kill(); rmSync(DATA_DIR, { recursive: true }); }

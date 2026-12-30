@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#dce3ee"><title>Year in a Box</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600;700&family=IBM+Plex+Sans+Thai:wght@400;700&family=Instrument+Serif&family=Kanit:wght@400;700&family=Noto+Serif+Thai:wght@400;700&family=Schibsted+Grotesk:wght@400;800&family=Tinos:wght@400;700&family=Trirong:wght@400;700&display=swap">
+<style>
+/* The interface takes its colors from the card: --bg and --mark are set by app.js. */
+:root{--bg:#5478ab;--mark:#c44841;--onmark:#fff;--stage:color-mix(in oklab,var(--bg) 20%,#fff);--ink:color-mix(in oklab,var(--bg) 22%,#10131a);--soft:color-mix(in oklab,var(--ink) 66%,#fff);--fill:color-mix(in oklab,var(--ink) 8%,#fff);--ring:color-mix(in oklab,var(--bg) 40%,#10131a);--ease:cubic-bezier(.2,.9,.25,1);--spring:linear(0,.13 5%,.35 10%,.55 15%,.71 20%,.82 25%,.89 30%,.94 35%,.965 40%,.99 50%,.998 65%,1)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--stage)}#edge{position:fixed;inset:0 0 auto;height:12px;pointer-events:none}
+body{color:var(--ink);font:500 16px/1.45 Anuphan,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit;border:0;background:none;margin:0}button,select,.press{cursor:pointer}
+button,.press{transition:transform .15s var(--ease),background .2s,color .2s}button:active,.press:active{transform:scale(.95)}
+:focus-visible{outline:3px solid var(--ring);outline-offset:2px}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* editor */
+#edit{position:fixed;inset:0 0 auto;height:var(--vh,100dvh);display:flex;flex-direction:column;transform:translateY(var(--vt,0))}
+#count{flex:1;min-width:0;padding-left:10px;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}#count small{font-size:13px;color:var(--soft);font-weight:500}
+.sel{position:relative;display:flex;align-items:center;background:#fff;border-radius:99px;height:44px;padding-left:16px}.sel select{appearance:none;height:44px;width:128px;padding-right:32px;outline:0;text-overflow:ellipsis;font-weight:600}.sel svg{position:absolute;right:10px;width:18px;pointer-events:none}.sel:focus-within{outline:3px solid var(--ring);outline-offset:2px}
+.go{display:flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:99px;background:var(--mark);color:var(--onmark);font-weight:600;text-decoration:none}
+.go[aria-disabled=true]{background:color-mix(in oklab,var(--mark) 45%,var(--stage));pointer-events:none}
+#stage{position:relative;overflow:hidden;min-height:0;flex:1;touch-action:none}#zoom{position:absolute;right:10px;bottom:10px;background:#fff;box-shadow:0 4px 14px -4px #0005;transition:opacity .2s,visibility .2s,transform .2s var(--ease)}#zoom.off{opacity:0;visibility:hidden;transform:scale(.8)}#stage{margin:calc(10px + env(safe-area-inset-top)) 10px 0;border-radius:26px;transition:background .3s}.zoom #stage{background:var(--bg)}#phone{transition:box-shadow .3s}.zoom #phone{box-shadow:none!important}
+/* the open square: real text on top of the picture, so the user types on the grid */
+#box,#ring{position:absolute;left:0;top:0;transform-origin:0 0}#box{display:grid;grid-template:100%/100%;place-items:center;cursor:text}
+#ring{pointer-events:none;box-shadow:0 0 0 3px #fff,0 0 0 6px var(--ink);opacity:0;transition:opacity .22s}#ring.on{opacity:1}
+#cellText{display:block;padding:0;border:0;outline:0;resize:none;overflow:hidden;text-align:center;color:var(--text);caret-color:var(--text)}#cellText::placeholder{color:inherit;opacity:.6}
+#phone{position:absolute;left:0;top:0;width:340px;transform-origin:0 0;container-type:inline-size}.moving #phone,.moving #box,.moving #ring{will-change:transform}
+#phone.device{box-shadow:0 0 0 7px #14161b,0 0 0 8px #3a3e46,0 24px 60px -12px color-mix(in oklab,var(--bg) 60%,#0008)}#phone:not(.device){box-shadow:0 24px 60px -12px color-mix(in oklab,var(--bg) 60%,#0008)}
+canvas{display:block;width:100%}#cv{border-radius:inherit}
+#hit button{position:absolute;padding:0;border-radius:3px}#hit button:active{transform:none}#hit button:focus-visible{outline:3px solid #fff;outline-offset:1px;box-shadow:0 0 0 6px var(--ink)}
+#ui{position:absolute;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none;color:var(--clock,#fff);text-align:center;line-height:1;--p:calc(100cqw / var(--w));transition:opacity .3s}#edit.zoom #ui{opacity:0}
+#ui i{position:absolute;font-style:normal;display:grid;place-items:center;white-space:nowrap}#ui .cut{background:#000}#ui .btn2{background:color-mix(in srgb,currentColor 20%,transparent);border-radius:50%}#ui .zone{border:1px dashed color-mix(in srgb,currentColor 60%,transparent);font-size:11px}
+/* tools */
+#dock{align-self:center;flex:none;display:flex;align-items:center;gap:4px;height:56px;background:#fff;border-radius:28px;padding:6px;margin:8px 0 calc(8px + env(safe-area-inset-bottom));width:min(calc(100% - 20px),460px);z-index:3;box-shadow:0 8px 28px -8px color-mix(in oklab,var(--bg) 50%,#0006)}#dock>*{flex:none;animation:show .2s}@keyframes show{from{opacity:.45;transform:scale(.97)}}#dock #count{flex:1}
+#tools{display:flex}#tools button{display:grid;justify-items:center;width:49px;font-size:12px;line-height:1.35;color:var(--soft)}
+#sheet{position:absolute;inset:auto 0 0;z-index:4;visibility:hidden;transform:translateY(calc(100% + 24px));transition:transform .4s var(--spring),visibility 0s .4s;background:#fff;border-radius:28px;margin:10px 10px calc(10px + env(safe-area-inset-bottom));padding:10px 16px 16px;max-height:calc(var(--vh,100dvh)*.6);overflow:auto;overscroll-behavior:contain}#sheet.open{visibility:visible;transform:none;transition-delay:0s}
+#panels{display:grid}#panels>*{grid-area:1/1;align-content:start}#panels>section{transition:opacity .22s .07s,transform .3s .03s var(--spring),visibility 0s}#panels>.off{visibility:hidden;opacity:0;transform:translateY(8px);transition:opacity .09s,visibility 0s .09s,transform 0s .09s}
+#bar{display:flex;align-items:center;gap:4px;min-height:44px;margin-bottom:10px}#bar .seg{flex:1}.round{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:50%}#close{background:var(--fill);margin-left:6px}
+#dock #done{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border-radius:22px;font-weight:700;box-shadow:inset 0 0 0 2px var(--mark)}#done[aria-pressed=true]{background:var(--mark);color:var(--onmark)}
+#sheet section{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+h2{font-size:15px;font-weight:600;margin:0 0 8px}.hint{font-size:14px;color:var(--soft);margin:0;font-weight:400}
+.field{width:100%;background:var(--fill);border-radius:16px;padding:11px 14px;min-height:48px;line-height:1.4;resize:none;field-sizing:content;max-height:114px;display:block}
+.strip{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:4px 16px;scrollbar-width:none}.strip::-webkit-scrollbar{display:none}.strip>*{flex:none}
+.tile{display:grid;gap:6px;justify-items:center;font-size:13px;color:var(--soft);padding:0;border-radius:16px}.tile canvas,.tile>span{width:72px;height:76px;border-radius:16px}.tile[aria-pressed=true]{color:var(--ink);font-weight:600}.tile[aria-pressed=true] canvas,.tile[aria-pressed=true]>span{box-shadow:0 0 0 2px #fff,0 0 0 5px var(--ink)}
+#marks{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 8px}#marks canvas{width:100%;max-width:72px;height:auto}
+.theme>span{display:grid;place-items:center;position:relative;font-weight:700;font-size:20px;overflow:hidden}.theme>span::before{content:"";position:absolute;width:46px;height:46px;border-radius:50%;background:var(--m)}.theme b{position:relative}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;border-radius:16px;background:var(--fill);font-weight:600;text-decoration:none;color:inherit;padding:0 12px;text-align:center}.btn[aria-pressed=true]{background:var(--ink);color:#fff}
+.wells{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;font-size:13px;text-align:center;color:var(--soft)}.wells label{display:grid;gap:4px}
+input[type=color]{appearance:none;width:100%;height:44px;padding:0;border-radius:14px;cursor:pointer}input[type=color]::-webkit-color-swatch-wrapper{padding:0}input[type=color]::-webkit-color-swatch{border:1px solid #0002;border-radius:14px}
+.range{display:grid;grid-template-columns:120px 1fr;align-items:center;font-weight:600;font-size:15px}input[type=range]{appearance:none;width:100%;height:44px;background:linear-gradient(var(--fill),var(--fill)) center/100% 12px no-repeat;border-radius:99px;cursor:pointer}input[type=range]::-webkit-slider-thumb{appearance:none;width:30px;height:30px;border-radius:50%;background:#fff;border:8px solid var(--ink)}input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:8px solid var(--ink)}
+.seg{position:relative;--n:3;--i:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:16px;padding:4px}.seg button{min-height:42px;border-radius:13px;font-weight:600;color:var(--soft)}.seg button{position:relative}.seg [aria-pressed=true]{color:var(--ink)}.seg::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc((100% - 8px)/var(--n));border-radius:13px;background:#fff;transform:translateX(calc(100%*var(--i)));transition:transform .34s var(--spring)}
+.font{background:var(--fill);border-radius:16px;height:60px;padding:0 18px;font-size:21px;white-space:nowrap}.font[aria-pressed=true]{background:var(--ink);color:#fff}
+#shot{display:grid;place-items:center;background:var(--fill);border-radius:16px;padding:14px}#pic{width:auto;max-width:100%;height:150px;border-radius:6px;object-fit:contain;box-shadow:0 2px 10px #0003}.sel.wide{background:var(--fill);height:48px;border-radius:16px}.sel.wide select{width:100%}
+.fold+.fold{border-top:1px solid var(--fill)}.fold h2{margin:0}.fold h2 button{width:100%;min-height:48px;display:flex;align-items:center;font-weight:600;font-size:15px;text-align:left}.fold h2 button:active{transform:none;opacity:.6}
+/* plus turns into minus */
+.fold h2 button::before,.fold h2 button::after{content:"";order:1;width:14px;height:2px;border-radius:2px;background:currentColor;transition:transform .35s var(--spring)}.fold h2 button::before{margin-left:auto}.fold h2 button::after{margin-left:-14px;transform:rotate(90deg)}.fold [aria-expanded=true]::after{transform:rotate(0)!important}.fold [aria-expanded=true]::before{transform:rotate(180deg)}
+/* expand: the height opens, then the content fades in */
+.body{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .36s var(--spring),visibility 0s .36s}.body>div{overflow:hidden;min-height:0;opacity:0;transform:translateY(-6px);transition:opacity .14s,transform .36s var(--spring);margin:0 -4px;padding:0 4px}.fold.on .body{grid-template-rows:1fr;visibility:visible;transition-delay:0s}.fold.on .body>div{opacity:1;transform:none;transition:opacity .24s .08s,transform .36s var(--spring)}
+.body>div>*{display:grid;gap:10px;padding-bottom:14px}#setup{display:grid;gap:12px}.acts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.main{background:var(--mark);color:var(--onmark)}.body [role=alert]{margin:0;font-weight:600;font-size:14px;min-height:1.4em}.danger{background:#b3261e;color:#fff}
+ol{margin:0;padding-left:20px;font-weight:400;font-size:15px}li+li{margin-top:4px}
+#status{position:absolute;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-12px);background:var(--ink);color:#fff;border-radius:18px;padding:10px 16px;font-size:14px;width:max-content;max-width:calc(100% - 28px);opacity:0;pointer-events:none;transition:.3s var(--ease);z-index:5}#status.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:900px){#tools [data-tool=color],#tools [data-tool=look]{display:none}#edit{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr) 420px}#dock{grid-area:2/1;justify-self:center}#sheet{position:static;visibility:visible;transform:none;transition:none;grid-area:1/2/3/3;margin:24px 24px 24px 0;align-self:start;max-height:calc(100% - 48px);padding:16px 24px 24px}.strip{margin:0 -24px;padding-inline:24px}#stage{margin:24px 24px 0}#dock .sel{flex:1}.sel select{width:100%}}
+/* start and PIN */
+#gate{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:24px;padding:24px;text-align:center;overflow:auto}#gate h1{font-size:clamp(30px,8.5vw,44px);line-height:1.2;letter-spacing:-.02em;font-weight:700;margin:0;text-wrap:balance}#gate p{margin:0;font-weight:400}
+#demo{display:grid;grid-template-columns:repeat(5,34px);gap:5px}#demo i{height:36px;border-radius:8px;background:#fff;display:grid;place-items:center}#demo i::before{content:"";width:26px;height:26px;border-radius:50%;background:var(--mark);transform:scale(var(--on,0));animation:stamp .45s var(--ease) var(--d,0s) backwards}@keyframes stamp{from{transform:scale(0)}}
+#gate form{display:grid;gap:12px;width:min(320px,100%)}#pin{width:100%;height:64px;border-radius:20px;background:#fff;text-align:center;font-size:28px;letter-spacing:.35em;padding-left:.35em;font-weight:700}#pin::placeholder{letter-spacing:0;font-size:17px;font-weight:500;color:var(--soft)}#gate .go{height:56px;border-radius:20px;justify-content:center;font-size:17px}#gateErr{min-height:1.45em;font-weight:600!important}
+@media(prefers-reduced-motion:reduce){*,::before{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="edge"></div>
+<main id="gate" hidden>
+  <div id="demo" aria-hidden="true"></div>
+  <div><h1 id="gateTitle"></h1></div>
+  <form id="gateForm"><p id="gateText"></p>
+    <label><span class="vh">PIN, 4 to 6 digits</span><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" required autocomplete="off" placeholder="PIN, 4 to 6 digits"></label>
+    <button class="go" id="gateGo"></button><p id="gateErr" role="alert"></p></form>
+</main>
+<main id="edit" hidden>
+  <div id="stage"><div id="phone" class="device"><canvas id="cv"></canvas><div id="ui" aria-hidden="true"></div><div id="hit"></div></div>
+    <div id="ring"></div><label id="box" hidden><textarea id="cellText" rows="1" maxlength="60" aria-label="Goal in this square" placeholder="Type a goal"></textarea></label><button class="round" id="zoom"></button></div>
+  <div id="sheet" inert>
+    <div id="bar">
+      <div id="tabs" class="seg" role="group" aria-label="Style"><button data-tab="color">Colors</button><button data-tab="mark">Grid</button><button data-tab="type">Text</button></div>
+      <h2 id="shareName" style="flex:1;margin:0;font-size:17px"></h2>
+      <button class="round" id="close" aria-label="Close"><svg class="i" data-ui="x"></svg></button>
+    </div>
+    <div id="panels">
+    <section data-for="mark"><div><h2>Squares</h2><div id="grids" class="seg" role="group" aria-label="Squares"><button data-grid="3">3 x 3</button><button data-grid="4">4 x 4</button><button data-grid="5">5 x 5</button></div></div><div><h2>Mark for a finished goal</h2><div id="marks" role="group" aria-label="Mark for a finished goal"></div></div></section>
+    <section data-for="color">
+      <div><h2>Themes</h2><div id="themes" class="strip" role="group" aria-label="Themes"></div></div>
+      <div><h2>Custom colors</h2><div class="wells"><label><input type="color" data-k="bg">Background</label><label><input type="color" data-k="ink">Text</label><label><input type="color" data-k="line">Lines</label><label><input type="color" data-k="mark">Marks</label></div></div>
+      <label class="range">Round corners<input type="range" data-k="radius" min="0" max="50"></label>
+    </section>
+    <section data-for="type">
+      <label><h2>Title</h2><input class="field" type="text" id="quote" maxlength="80"></label>
+      <div class="seg" role="group" aria-label="Change the font of"><button data-part="quoteFont">Title</button><button data-part="font">Goals</button></div>
+      <div id="fonts" class="strip" role="group" aria-label="Font"></div>
+      <label class="range">Goal text size<input type="range" data-k="size" min="60" max="100"></label>
+    </section>
+    <section data-for="share">
+      <div id="shot"><img id="pic" alt="Your card as a picture"></div>
+      <div class="sel wide"><select id="screens" aria-label="Picture size"></select><svg class="i" data-ui="chevron-down"></svg></div>
+      <p class="hint" id="hold">Touch and hold the picture to save it to Photos.</p>
+      <div class="acts"><button class="btn main" id="sharePic"><svg class="i" data-ui="share"></svg>Share picture</button><button class="btn" id="savePic"><svg class="i" data-ui="download"></svg><span>Download</span></button></div>
+    </section>
+    <section data-for="more" style="gap:0">
+      <div class="fold"><h2><button aria-expanded="false" aria-controls="fold1">Set up your iPhone</button></h2><div class="body" id="fold1"><div><div><p class="hint" id="far">Open this card on your iPhone to set it up. After that, tap the shortcut on your iPhone to update the Lock Screen.</p><div id="setup"><ol><li>Tap "Get the shortcut" and add it. When it asks for a wallpaper, choose the same one both times. It must be made from Photos.</li><li>Open the shortcut and check it. The first wallpaper action must have only Lock Screen, and the second only Home Screen.</li><li>Come back here and tap "Update" once. After that, you can also tap the shortcut to update.</li></ol><a class="btn press" id="get" href="/year-in-a-box.shortcut"><svg class="i" data-ui="download"></svg>Get the shortcut</a></div></div></div></div></div>
+      <div class="fold"><h2><button aria-expanded="false" aria-controls="fold2">Open on another device</button></h2><div class="body" id="fold2"><div><div><p class="hint">Open this link and enter your PIN. Keep the link, because you cannot open the card with only the PIN.</p><input class="field" type="text" id="link" readonly aria-label="Card link"></div></div></div></div>
+      <div class="fold"><h2><button aria-expanded="false" aria-controls="fold3">Change PIN</button></h2><div class="body" id="fold3"><div><form id="pinForm"><p class="hint">Your other devices will ask for the new PIN.</p><input class="field" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="off" aria-label="PIN now" placeholder="PIN now"><input class="field" name="next" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="off" aria-label="New PIN, 4 to 6 digits" placeholder="New PIN, 4 to 6 digits"><button class="btn">Change PIN</button><p role="alert"></p></form></div></div></div>
+      <div class="fold"><h2><button aria-expanded="false" aria-controls="fold4">Delete card</button></h2><div class="body" id="fold4"><div><form id="delForm"><p class="hint">This deletes your goals and the picture on all devices. You cannot get them back. The wallpaper on your iPhone stays.</p><input class="field" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" required autocomplete="off" aria-label="PIN" placeholder="PIN"><button class="btn danger">Delete card</button><p role="alert"></p></form></div></div></div>
+    </section>
+    </div>
+  </div>
+  <div id="dock" role="group" aria-label="Tools">
+    <div id="count" data-in="home"></div><div id="tools" data-in="home"></div>
+    <div class="sel" id="look"><select id="model" aria-label="Preview on"></select><svg class="i" data-ui="chevron-down"></svg></div>
+    <a class="go press" id="go" data-in="home" aria-disabled="true">Update</a>
+    <button class="round" id="prev" data-in="cell" aria-label="Previous square"><svg class="i" data-ui="chevron-left"></svg></button><button id="done" data-in="cell"><svg class="i"></svg>Done</button><button class="round" id="next" data-in="cell" aria-label="Next square"><svg class="i" data-ui="chevron-right"></svg></button>
+    <span id="gap" style="flex:1"></span><button class="round" id="back" data-in="cell look" aria-label="Back to the grid"><svg class="i" data-ui="x"></svg></button>
+  </div>
+  <div id="status" role="status"></div>
+</main>
+<script src="/icons.js"></script><script src="/draw.js"></script><script src="/app.js"></script></body></html>
