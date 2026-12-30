@@ -2,12 +2,12 @@
 
 Write your goals for the year on a bingo card, tick them off, and see the card on your iPhone lock screen.
 
-Open it at **[year-in-a-box.helix-code-labs.com](https://year-in-a-box.helix-code-labs.com)**.
-
 It needs no account. You open your card with a private link and a PIN of 4 to 6 digits.
 
+**[Open Year in a Box](https://year-in-a-box.helix-code-labs.com)**
+
 <p align="center">
-  <img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme.">
+  <a href="https://year-in-a-box.helix-code-labs.com"><img src="docs/showcase/phone.gif" width="300" alt="On a phone: tap the goal Cook a new dish, tick it, go to the next square, type Bake bread, go back to the whole card, and try a yellow theme."></a>
 </p>
 
 ## Make your card
