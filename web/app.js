@@ -270,7 +270,7 @@ $("sharePic").onclick = () => navigator.share({ files: [file] }).catch((e) => { 
 $("savePic").onclick = () => { const a = document.createElement("a"), u = URL.createObjectURL(file); a.href = u; a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); };
 
 // ---- start
-const problem = (e) => ({ wrong_pin: "Wrong PIN.", locked: "Too many wrong tries. Wait 15 minutes and try again.", not_found: "Card not found.", bad_pin: "Use 4 to 6 digits.", too_many_cards: "Too many new cards from your network. Wait one hour and try again.", full: "The site is full. You cannot make a new card now." })[e.message] ?? "Cannot connect. Try again.";
+const problem = (e) => ({ wrong_pin: "Wrong PIN.", locked: "Too many wrong tries. Wait 15 minutes and try again.", not_found: "Card not found.", bad_pin: "Use 4 to 6 digits.", too_many_cards: "Too many new cards from your network. Wait one hour and try again.", too_many_tries: "Too many tries from your network. Wait one hour and try again.", full: "The site is full. You cannot make a new card now." })[e.message] ?? "Cannot connect. Try again.";
 const form = (name, run) => { $(name).onsubmit = async (e) => { e.preventDefault(); const f = e.target, out = f.querySelector("[role=alert]"), b = f.querySelector("button"); out.textContent = ""; b.disabled = true; try { await run(Object.fromEntries(new FormData(f))); f.reset(); } catch (x) { out.textContent = problem(x); } b.disabled = false; }; };
 form("pinForm", async (d) => { await saving; await api("POST", `/${id}/pin`, d); fold(); say("PIN changed.", true); });
 form("delForm", async (d) => { await saving; await api("DELETE", "/" + id, d); location.replace("/"); });

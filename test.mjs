@@ -75,6 +75,15 @@ try {
   for (const ips of [["203.0.113.9", "203.0.113.9"], ["2001:db8::1", "2001:db8:0:0:ffff::2"]]) assert.deepEqual([await from(ips[0]), await from(ips[1]), await from(ips[0]), await from(ips[1])], [201, 201, 201, 429]);
   assert.equal(await from("203.0.113.10"), 201);
   assert.equal(await from("2001:db8:0:1::1"), 201);
+  // The right PIN has a limit too, and a card takes no unknown parts and no large text.
+  const opens = await Promise.all(Array.from({ length: 62 }, () => call("POST", `/api/cards/${b.body.id}/open`, { pin: "4821" }, "", { "x-ip": "203.0.113.20" })));
+  assert.equal(opens.filter((o) => o.status === 200).length, 60);
+  assert.equal(opens.filter((o) => o.status === 429).length, 2);
+  assert.equal((await call("GET", "/api/cards/" + b.body.id, undefined, b.cookie)).status, 401); // only the last 20 sign-ins stay
+  assert.equal((await call("POST", "/api/cards", { pin: "4821", data: { ...data, junk: "x" } })).status, 400);
+  // The server stops reading a large body. The client then sees 413, or a closed connection when it still sends.
+  assert.equal(await call("POST", "/api/cards", { pin: "4821", data, junk: "x".repeat(200_000) }).then((r) => r.status, () => 413), 413);
+  assert.equal((await call("GET", "//")).status, 400);
   // Behind https the cookie is Secure, and http goes to https.
   const https = await call("GET", "/", undefined, "", { "x-forwarded-proto": "http" });
   assert.equal(https.status, 301);

@@ -34,7 +34,7 @@ The update of the Lock Screen works on my iPhone 14 Pro. **I have not tried the 
 ## Who can see my goals?
 
 - The server keeps your goals as normal text, so the person who runs the server can read them.
-- To open a card on a new device, a person needs its link and its PIN. After five wrong tries, nobody can use the PIN for 15 minutes.
+- To open a card on a new device, a person needs its link and its PIN. After five wrong tries, nobody can use the PIN for 15 minutes. One address can enter a PIN 60 times in one hour.
 - The shortcut uses a second link that shows only the picture. Anyone with that link can see the picture without the PIN.
 - "Delete card" removes the goals and the pictures from the server.
 - Backups keep a deleted card for about 7 months. The [privacy page](https://year-in-a-box.helix-code-labs.com/privacy) says what the site keeps and where.
