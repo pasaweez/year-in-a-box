@@ -49,8 +49,8 @@ The update of the Lock Screen works on my iPhone 14 Pro. **I have not tried the 
 You need [Node.js](https://nodejs.org) 24 or newer. There is nothing to install.
 
 ```sh
-git clone https://github.com/pasaweez/yearinabox.git
-cd yearinabox
+git clone https://github.com/pasaweez/year-in-a-box.git
+cd year-in-a-box
 npm start
 ```
 
@@ -66,8 +66,8 @@ Then open http://127.0.0.1:4327. Your cards are in `data/`.
 
 ```sh
 mkdir -p data
-python3 scripts/make_shortcut.py /tmp/yearinabox.shortcut
-shortcuts sign --mode anyone -i /tmp/yearinabox.shortcut -o data/year-in-a-box.shortcut
+python3 scripts/make_shortcut.py /tmp/year-in-a-box.shortcut
+shortcuts sign --mode anyone -i /tmp/year-in-a-box.shortcut -o data/year-in-a-box.shortcut
 ```
 
 `npm test` checks the PIN, the lock after wrong tries, two devices on one card, the picture links, and delete.
