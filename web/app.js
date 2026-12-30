@@ -6,7 +6,7 @@ const THEMES = { "Blue": ["#5578ab", "#e8e6e0", "#a9bad3", "#c44841"], "Grass": 
 const KEYS = ["bg", "ink", "line", "mark"], STYLE = ["color", "mark", "type"], SHEETS = { share: "Share picture", more: "More" }, wide = matchMedia("(min-width:900px)");
 const fresh = { quote: "One square at a time", cells: sample.map((text) => ({ text, done: false })), bg: "#5578ab", ink: "#e8e6e0", line: "#a9bad3", mark: "#c44841", font: "Trirong", quoteFont: "Trirong", shape: "circle", size: 100, radius: 0 };
 const id = location.pathname.split("/c/")[1];
-let card, version, imageKey, view = "phone", model, tool = "home", part = "quoteFont", picked = 0; // tool: home, look (the whole phone), cell, color, mark, type, share
+let card, version, imageKey, runs, view = "phone", model, tool = "home", part = "quoteFont", picked = 0; // tool: home, look (the whole phone), cell, color, mark, type, share
 
 // ---- small helpers
 function svg(paths, el = document.createElementNS("http://www.w3.org/2000/svg", "svg")) {
@@ -199,7 +199,7 @@ async function api(method, path, body) {
 }
 let timer, dirty = 0, saving = Promise.resolve();
 const queue = (f) => (saving = saving.then(f).catch((e) => { console.error(e); say("Cannot connect. Reload the page.", true); }));
-const ready = (on) => $("go").setAttribute("aria-disabled", !on);
+const ready = (on) => { for (const b of [$("go"), $("first")]) b.setAttribute("aria-disabled", !on); };
 function changed() { dirty++; ready(false); say("Saving"); paint(); clearTimeout(timer); timer = setTimeout(() => queue(save), 350); }
 async function save() {
   const at = dirty;
@@ -220,11 +220,28 @@ async function push() { // each device draws at the size of the last iPhone that
   } catch (e) { if (e.status === 409) return; throw e; }
   if (dirty) return;
   if (!isPhone) return say("Saved. Tap the shortcut on your iPhone to update.");
-  $("go").href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(`${location.origin}/i/${imageKey}.png?v=${version}`)}`;
+  $("go").href = $("first").href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(`${location.origin}/i/${imageKey}.png?v=${version}`)}`;
   ready(true); say("Ready");
 }
-async function load() { ({ data: card, version, imageKey } = await api("GET", "/" + id)); card.quoteFont ??= card.font; if (!isPhone && card.px) px = card.px; if (model === undefined) pickModel(); fill(); await paint(); }
+async function load() { ({ data: card, version, imageKey, runs } = await api("GET", "/" + id)); card.quoteFont ??= card.font; if (!isPhone && card.px) px = card.px; if (model === undefined) pickModel(); fill(); await paint(); }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && card && !dirty) queue(async () => { const v = version; await load(); if (v !== version) await push(); }); });
+
+// ---- is the shortcut on this iPhone? Safari cannot tell. But the shortcut gets the pictures from the server, so the server knows if it ran
+let ran = null; // the number of runs before the last tap on Update
+const installed = (v) => { try { if (v === undefined) return localStorage.getItem("shortcut") === "1"; localStorage.setItem("shortcut", v ? "1" : "0"); } catch { return false; } };
+function setup() { setTool("more"); if (!$("fold1").parentElement.classList.contains("on")) fold(document.querySelector("[aria-controls=fold1]")); }
+$("go").onclick = (e) => { if (installed()) ran = runs; else { e.preventDefault(); setup(); say("Add the shortcut to this iPhone first.", true); } };
+$("first").onclick = () => { ran = runs; };
+document.addEventListener("visibilitychange", async () => {
+  if (document.hidden || ran === null) return;
+  const before = ran; ran = null;
+  for (let i = 0; i < 5; i++) { // the shortcut can still be on its way when the user comes back
+    try { runs = (await api("GET", "/" + id)).runs; } catch { return; } // no connection: this says nothing about the shortcut
+    if (runs > before) { installed(true); if (tool === "more") setTool("home"); return say("Updated", true); }
+    await new Promise((r) => setTimeout(r, 1500)); if (document.hidden || ran !== null) return;
+  }
+  installed(false); setup(); say("The shortcut did not run. Add it here and try again.", true);
+});
 
 // ---- the menu in More: one part is open at a time
 function fold(btn) {

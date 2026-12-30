@@ -14,6 +14,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS card (id TEXT PRIMARY KEY, pin BLOB, salt BL
   CREATE TABLE IF NOT EXISTS session (hash TEXT PRIMARY KEY, card TEXT);`);
 if (!db.prepare("SELECT 1 FROM pragma_table_info('card') WHERE name = 'home'").get()) db.exec("ALTER TABLE card ADD COLUMN home BLOB"); // the soft picture for the Home Screen
 
+if (!db.prepare("SELECT 1 FROM pragma_table_info('card') WHERE name = 'runs'").get()) db.exec("ALTER TABLE card ADD COLUMN runs INTEGER DEFAULT 0"); // how many times a shortcut got the pictures
+
 const MAX_FAILS = 5, LOCK_MS = 15 * 60_000;
 const token = () => randomBytes(16).toString("base64url");
 const sha = (s) => createHash("sha256").update(s).digest("hex");
@@ -74,6 +76,8 @@ async function handle(req, res) {
     return send(res, 200, readFileSync(`${dataDir}/year-in-a-box.shortcut`), "application/octet-stream");
   if (m === "GET" && (r = path.match(/^\/i\/([\w-]{22})\.png$/))) {
     const row = db.prepare(`SELECT ${searchParams.has("home") ? "coalesce(home, image)" : "image"} AS image FROM card WHERE image_key = ?`).get(r[1]);
+    // Only the shortcut asks for the Home Screen picture, so this tells the page that the shortcut works.
+    if (row?.image && searchParams.has("home")) db.prepare("UPDATE card SET runs = runs + 1 WHERE image_key = ?").run(r[1]);
     return row?.image ? send(res, 200, Buffer.from(row.image), "image/png") : fail(404, "not_found");
   }
   if (m === "POST" && path === "/api/cards") {
@@ -102,8 +106,8 @@ async function handle(req, res) {
       return send(res, 200, {});
     }
     if (m === "GET" && !sub) {
-      const c = db.prepare("SELECT data, version, image_key FROM card WHERE id = ?").get(id);
-      return send(res, 200, { data: JSON.parse(c.data), version: c.version, imageKey: c.image_key });
+      const c = db.prepare("SELECT data, version, image_key, runs FROM card WHERE id = ?").get(id);
+      return send(res, 200, { data: JSON.parse(c.data), version: c.version, imageKey: c.image_key, runs: c.runs });
     }
     if (m === "PUT" && !sub) {
       const b = await json(req);

@@ -42,6 +42,8 @@ try {
   assert.equal((await call("PUT", url + "/image?v=2&home=1", soft, a.cookie)).status, 200);
   assert.deepEqual((await call("GET", img + "?v=2&home=1")).body, soft);
   assert.deepEqual((await call("GET", img + "?v=2")).body, png);
+  // Only the shortcut asks for the Home Screen picture. The page reads this number to see if the shortcut ran.
+  assert.equal((await call("GET", url, undefined, a.cookie)).body.runs, 2);
   // Five wrong tries at the same time lock the card, also for the right PIN.
   const tries = await Promise.all(["0001", "0002", "0003", "0004", "0005"].map((pin) => call("POST", url + "/open", { pin })));
   assert.deepEqual(tries.map((t) => t.status).sort(), [403, 403, 403, 403, 429]);

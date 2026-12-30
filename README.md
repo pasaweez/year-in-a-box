@@ -22,8 +22,10 @@ It needs no account. You open your card with a private link and a PIN of 4 to 6 
 
 An iPhone [shortcut](https://support.apple.com/guide/shortcuts/welcome/ios) gets the newest picture and sets it as your wallpaper. The Lock Screen gets the card. The Home Screen gets a soft picture in the same colors, with no words.
 
-1. Open your card on the iPhone. Tap "More", then "Set up your iPhone", and add the shortcut.
-2. Tap "Update" after you change the card. You can also tap the shortcut itself.
+1. Open your card on the iPhone and tap "Update". The first time, the page shows how to add the shortcut.
+2. After that, tap "Update" when you change the card. You can also tap the shortcut itself.
+
+Safari cannot tell a website if a shortcut is on the iPhone. So the server counts how many times the shortcut gets the picture. If you tap "Update" and nothing gets it, the page shows the setup steps again.
 
 The update of the Lock Screen works on my iPhone 14 Pro. **I have not tried the soft Home Screen picture on an iPhone yet.**
 
