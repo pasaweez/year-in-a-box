@@ -30,7 +30,7 @@ try {
   assert.equal((await call("PUT", url, { data, version: 1 }, a.cookie)).status, 409);
   assert.equal((await call("GET", url, undefined, a.cookie)).body.data.cells[0].done, true);
   // The image link works with no PIN, but gives only the image.
-  const png = Buffer.from("89504e470d0a1a0a00", "hex"), img = `/i/${got.body.imageKey}.png`;
+  const png = Buffer.from("89504e470d0a1a0a00", "hex"), img = `/i/${got.body.imageKey}.png/`;
   assert.equal((await call("GET", img)).status, 404);
   assert.equal((await call("PUT", url + "/image?v=2", png)).status, 401);
   assert.equal((await call("PUT", url + "/image?v=2", Buffer.from("<svg>"), a.cookie)).status, 400);
@@ -65,9 +65,9 @@ try {
   assert.equal((await call("PUT", cu + "/image?v=1", png, fresh.cookie)).status, 200);
   assert.equal((await call("DELETE", cu, { pin: "9999" }, a.cookie)).status, 401);
   assert.equal((await call("DELETE", cu, { pin: "1111" }, fresh.cookie)).status, 403);
-  assert.equal((await call("GET", `/i/${key}.png`)).status, 200);
+  assert.equal((await call("GET", `/i/${key}.png/`)).status, 200);
   assert.equal((await call("DELETE", cu, { pin: "9999" }, fresh.cookie)).status, 200);
-  assert.equal((await call("GET", `/i/${key}.png`)).status, 404);
+  assert.equal((await call("GET", `/i/${key}.png/`)).status, 404);
   assert.equal((await call("POST", cu + "/open", { pin: "9999" })).status, 404);
   assert.equal((await call("GET", url, undefined, a.cookie)).status, 200);
   // Three new cards for each address. One IPv6 home is one address.
@@ -91,9 +91,13 @@ try {
   assert.match((await call("POST", "/api/cards", { pin: "4821", data }, "", { "x-forwarded-proto": "https" })).headers.get("set-cookie"), /; Secure$/);
   assert.doesNotMatch((await call("POST", "/api/cards", { pin: "4821", data })).headers.get("set-cookie"), /Secure/);
   // Every file the page needs comes from this server, and nothing outside web/ does.
-  for (const f of ["/", "/privacy", "/app.js", "/fonts/fonts.css", "/fonts/anuphan-400-thai.woff2", "/year-in-a-box.shortcut", "/health"]) assert.equal((await call("GET", f)).status, 200, f);
+  for (const f of ["/", "/privacy", "/app", "/fonts/all", "/fonts/anuphan-400-thai.woff2", "/year-in-a-box.shortcut", "/health"]) assert.equal((await call("GET", f)).status, 200, f);
   for (const f of ["/fonts/..%2f..%2fserver.mjs", "/server.mjs", "/constructor"]) assert.equal((await call("GET", f)).status, 404, f);
-  assert.doesNotMatch(readFileSync(import.meta.dirname + "/web/index.html", "utf8"), /googleapis|gstatic/);
+  const page = readFileSync(import.meta.dirname + "/web/index.html", "utf8"), app = readFileSync(import.meta.dirname + "/web/app.js", "utf8");
+  assert.doesNotMatch(page, /googleapis|gstatic/);
+  // Cloudflare may keep an address with a file ending for a year, also a deleted card. See FILES in server.mjs.
+  assert.doesNotMatch(page, /(src|href)="[^"]+\.(js|css|png)"/);
+  assert.match(app, /\/i\/\$\{imageKey\}\.png\/\?v=/);
   // The backup is a whole database while the server runs.
   execFileSync(process.execPath, [import.meta.dirname + "/scripts/backup.mjs", DATA_DIR + "/copy.db"], { env: { ...process.env, DATA_DIR } });
   const copy = new DatabaseSync(DATA_DIR + "/copy.db", { readOnly: true });

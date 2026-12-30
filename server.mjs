@@ -107,8 +107,10 @@ const send = (res, status, value, type = "application/json", more) => {
   res.end(type === "application/json" ? JSON.stringify(value) : value);
 };
 const HTML = "text/html; charset=utf-8", JS = "text/javascript; charset=utf-8";
-const FILES = { "/": ["index.html", HTML], "/privacy": ["privacy.html", HTML], "/icons.js": ["icons.js", JS], "/draw.js": ["draw.js", JS], "/app.js": ["app.js", JS],
-  "/fonts/fonts.css": ["fonts/fonts.css", "text/css; charset=utf-8"], "/year-in-a-box.shortcut": ["year-in-a-box.shortcut", "application/octet-stream"] };
+// Cloudflare can have a rule that keeps each address ending in .js, .css, or .png for a year, and "no-store" does not stop it.
+// So the code and the pictures of the cards have addresses with no such ending. Only the fonts, which never change, keep theirs.
+const FILES = { "/": ["index.html", HTML], "/privacy": ["privacy.html", HTML], "/icons": ["icons.js", JS], "/draw": ["draw.js", JS], "/app": ["app.js", JS],
+  "/fonts/all": ["fonts/fonts.css", "text/css; charset=utf-8"], "/year-in-a-box.shortcut": ["year-in-a-box.shortcut", "application/octet-stream"] };
 for (const f of readdirSync(`${here}/web/fonts`)) if (f.endsWith(".woff2")) FILES[`/fonts/${f}`] = [`fonts/${f}`, "font/woff2", { "cache-control": "public, max-age=31536000, immutable" }];
 
 async function handle(req, res) {
@@ -118,7 +120,7 @@ async function handle(req, res) {
   if (req.headers["x-forwarded-proto"] === "http") return send(res, 301, {}, "application/json", { location: `https://${req.headers.host}${req.url}` });
   const card = /^\/c\/[\w-]{22}$/.test(path), file = Object.hasOwn(FILES, card ? "/" : path) && FILES[card ? "/" : path];
   if (m === "GET" && file) return send(res, 200, readFileSync(`${here}/web/${file[0]}`), file[1], { ...file[2], ...(card && { "x-robots-tag": "noindex" }) });
-  if (m === "GET" && (r = path.match(/^\/i\/([\w-]{22})\.png$/))) {
+  if (m === "GET" && (r = path.match(/^\/i\/([\w-]{22})\.png\/$/))) {
     const row = db.prepare(`SELECT ${searchParams.has("home") ? "coalesce(home, image)" : "image"} AS image FROM card WHERE image_key = ?`).get(r[1]);
     // Only the shortcut asks for the Home Screen picture, so this tells the page that the shortcut works.
     if (row?.image && searchParams.has("home")) db.prepare("UPDATE card SET runs = runs + 1 WHERE image_key = ?").run(r[1]);
